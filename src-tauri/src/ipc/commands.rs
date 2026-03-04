@@ -8,7 +8,7 @@ pub struct SessionCreateParams {
 
 /// Create a new Claude Code session.
 #[tauri::command]
-pub fn session_create(params: SessionCreateParams) -> Result<String, String> {
+pub fn session_create(_params: SessionCreateParams) -> Result<String, String> {
     // TODO: spawn claude -p process and return session ID
     Ok(format!("session-{}", uuid_v4()))
 }
@@ -23,7 +23,7 @@ pub fn session_cancel(session_id: String) -> Result<(), String> {
 
 /// Get current git status for a directory.
 #[tauri::command]
-pub fn git_status(directory: String) -> Result<crate::git::GitState, String> {
+pub fn git_status(_directory: String) -> Result<crate::git::GitState, String> {
     // TODO: run git status and parse output
     Ok(crate::git::GitState {
         branch: "main".to_string(),

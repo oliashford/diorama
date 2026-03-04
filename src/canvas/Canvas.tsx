@@ -41,9 +41,9 @@ export function Canvas() {
     >
       <Background
         variant={BackgroundVariant.Dots}
-        gap={20}
-        size={1}
-        color="var(--color-grid)"
+        gap={24}
+        size={1.5}
+        color="#3a3a55"
       />
       <Controls
         showInteractive={false}
