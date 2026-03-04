@@ -11,6 +11,8 @@ interface SessionsState {
   updateSession: (id: string, patch: Partial<Session>) => void;
   /** Append text to a session's output */
   appendOutput: (id: string, text: string) => void;
+  /** Add a file to a session's filesTouched list */
+  addFileTouched: (id: string, filePath: string) => void;
   /** Remove a session */
   removeSession: (id: string) => void;
 }
@@ -55,6 +57,18 @@ export const useSessionsStore = create<SessionsState>((set) => ({
         sessions: {
           ...state.sessions,
           [id]: { ...session, outputText: session.outputText + text },
+        },
+      };
+    }),
+
+  addFileTouched: (id, filePath) =>
+    set((state) => {
+      const session = state.sessions[id];
+      if (!session || session.filesTouched.includes(filePath)) return state;
+      return {
+        sessions: {
+          ...state.sessions,
+          [id]: { ...session, filesTouched: [...session.filesTouched, filePath] },
         },
       };
     }),

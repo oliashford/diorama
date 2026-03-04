@@ -43,7 +43,7 @@ export function Canvas() {
         variant={BackgroundVariant.Dots}
         gap={24}
         size={1.5}
-        color="#3a3a55"
+        color="#c0c0cc"
       />
       <Controls
         showInteractive={false}
@@ -54,7 +54,7 @@ export function Canvas() {
           background: 'var(--color-surface)',
           border: '1px solid var(--color-border)',
         }}
-        maskColor="rgba(0, 0, 0, 0.6)"
+        maskColor="rgba(245, 245, 247, 0.7)"
         nodeColor="var(--color-accent)"
       />
     </ReactFlow>

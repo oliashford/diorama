@@ -29,4 +29,6 @@ export interface Session {
   totalTokens: number | null;
   /** Duration in milliseconds */
   durationMs: number | null;
+  /** Files touched by this session (from tool_use events) */
+  filesTouched: string[];
 }

@@ -43,10 +43,10 @@ export interface SessionInitEvent {
 export interface SessionStreamEvent {
   sessionId: string;
   /** The type of stream chunk */
-  kind: 'text_delta' | 'thinking' | 'tool_use_start' | 'tool_use_end';
-  /** Text content for text_delta and thinking kinds */
+  kind: string;
+  /** Text content */
   text: string | null;
-  /** Tool name for tool_use_start */
+  /** Tool name */
   toolName: string | null;
 }
 

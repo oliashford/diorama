@@ -83,7 +83,7 @@ cargo fmt --check         # Rust formatting (from src-tauri/)
 - Zustand stores in `src/store/` — one file per domain (sessions, git, canvas).
 - Framer Motion is used ONLY inside custom React Flow node components, never at canvas level.
 - Tauri IPC types must stay in sync between Rust (`src-tauri/src/ipc/`) and TypeScript (`src/types/`).
-- Dark theme only for now. Use CSS custom properties for colours.
+- Light theme. Use CSS custom properties for colours.
 - Prefer `const` over `let`. Destructure props and state.
 
 ## Current Milestone
