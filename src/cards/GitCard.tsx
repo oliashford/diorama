@@ -1,6 +1,5 @@
 import { memo, useState, useCallback } from 'react';
 import type { NodeProps } from '@xyflow/react';
-import { motion, AnimatePresence } from 'motion/react';
 import { useGitStore } from '../store/git';
 
 export const GitCard = memo(function GitCard(_props: NodeProps) {
@@ -63,28 +62,20 @@ export const GitCard = memo(function GitCard(_props: NodeProps) {
         </div>
       )}
 
-      <AnimatePresence>
-        {expanded && gitState.files.length > 0 && (
-          <motion.div
-            className="card__detail nodrag nowheel"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-          >
-            <ul className="git-card__file-list">
-              {gitState.files.map((file) => (
-                <li key={file.path} className="git-card__file">
-                  <span className={`git-card__file-status git-card__file-status--${file.status}`}>
-                    {statusChar(file.status)}
-                  </span>
-                  <span className="git-card__file-path">{file.path}</span>
-                </li>
-              ))}
-            </ul>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {expanded && gitState.files.length > 0 && (
+        <div className="card__detail nodrag nowheel">
+          <ul className="git-card__file-list">
+            {gitState.files.map((file) => (
+              <li key={file.path} className="git-card__file">
+                <span className={`git-card__file-status git-card__file-status--${file.status}`}>
+                  {statusChar(file.status)}
+                </span>
+                <span className="git-card__file-path">{file.path}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 });

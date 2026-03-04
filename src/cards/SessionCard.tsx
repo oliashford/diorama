@@ -1,6 +1,6 @@
 import { memo, useState, useCallback, useEffect } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
-import { motion, AnimatePresence, type Variants } from 'motion/react';
+import { motion, type Variants } from 'motion/react';
 import { invoke } from '@tauri-apps/api/core';
 import { useSessionsStore } from '../store/sessions';
 
@@ -96,7 +96,6 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
       variants={statusVariants}
       animate={variantKey}
       initial={false}
-      layout
     >
       <Handle type="target" position={Position.Left} />
 
@@ -133,19 +132,11 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
         <div className="card__error">{session.error}</div>
       )}
 
-      <AnimatePresence>
-        {expanded && session.outputText && (
-          <motion.div
-            className="card__detail nodrag nowheel"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-          >
-            <pre className="card__output">{session.outputText}</pre>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {expanded && session.outputText && (
+        <div className="card__detail nodrag nowheel">
+          <pre className="card__output">{session.outputText}</pre>
+        </div>
+      )}
 
       <Handle type="source" position={Position.Right} />
     </motion.div>
