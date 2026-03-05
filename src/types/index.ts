@@ -1,4 +1,4 @@
-export type { Session, SessionStatus } from './session';
+export type { Session, SessionStatus, ConversationTurn, ToolInvocation } from './session';
 export type { GitState, GitFile, FileStatus } from './git';
 export type { CardNodeType, CanvasLayout } from './canvas';
 export type {

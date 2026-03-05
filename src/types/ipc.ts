@@ -20,6 +20,11 @@ export interface SessionCancelCommand {
   sessionId: string;
 }
 
+export interface SessionInputCommand {
+  sessionId: string;
+  message: string;
+}
+
 export interface GitStatusCommand {
   directory: string;
 }
@@ -38,6 +43,7 @@ export interface SessionInitEvent {
   sessionId: string;
   prompt: string;
   workingDirectory: string;
+  cliSessionId: string | null;
 }
 
 export interface SessionStreamEvent {

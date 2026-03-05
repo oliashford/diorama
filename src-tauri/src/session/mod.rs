@@ -30,6 +30,8 @@ pub struct SessionInfo {
     pub prompt: String,
     pub working_directory: String,
     pub started_at: u64,
+    /// The Claude CLI's own session ID (used for --resume)
+    pub cli_session_id: Option<String>,
 }
 
 /// Manages active Claude Code sessions.
@@ -68,7 +70,21 @@ impl SessionManager {
 
     pub fn session_finished(&mut self, id: &str) {
         self.cancel_senders.remove(id);
-        self.sessions.remove(id);
+        // Keep the session info (don't remove) so we can look up cli_session_id for --resume
+    }
+
+    pub fn get_session(&self, id: &str) -> Option<&SessionInfo> {
+        self.sessions.get(id)
+    }
+
+    pub fn set_cli_session_id(&mut self, id: &str, cli_session_id: String) {
+        if let Some(info) = self.sessions.get_mut(id) {
+            info.cli_session_id = Some(cli_session_id);
+        }
+    }
+
+    pub fn cancel_senders_insert(&mut self, id: &str, sender: oneshot::Sender<()>) {
+        self.cancel_senders.insert(id.to_string(), sender);
     }
 }
 
@@ -87,6 +103,7 @@ pub async fn run_session(
             session_id: session_id.clone(),
             prompt: prompt.clone(),
             working_directory: working_directory.clone(),
+            cli_session_id: None,
         },
     );
 
@@ -146,7 +163,86 @@ pub async fn run_session(
     }
 }
 
+/// Resume a Claude Code session with a follow-up message using --resume.
+pub async fn run_session_resume(
+    app: tauri::AppHandle,
+    session_id: String,
+    cli_session_id: String,
+    message: String,
+    working_directory: String,
+    cancel_rx: oneshot::Receiver<()>,
+) {
+    // Emit session:init so the frontend knows we're starting a follow-up
+    let _ = app.emit(
+        "session:init",
+        SessionInitPayload {
+            session_id: session_id.clone(),
+            prompt: message.clone(),
+            working_directory: working_directory.clone(),
+            cli_session_id: Some(cli_session_id.clone()),
+        },
+    );
+
+    let child_result = tokio::process::Command::new("claude")
+        .args([
+            "--resume",
+            &cli_session_id,
+            "-p",
+            &message,
+            "--output-format",
+            "stream-json",
+            "--verbose",
+        ])
+        .current_dir(&working_directory)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .stdin(std::process::Stdio::null())
+        .spawn();
+
+    let mut child = match child_result {
+        Ok(c) => c,
+        Err(e) => {
+            let _ = app.emit(
+                "session:result",
+                SessionResultPayload {
+                    session_id,
+                    success: false,
+                    error: Some(format!("Failed to spawn claude --resume: {}", e)),
+                    cost_usd: None,
+                    total_tokens: None,
+                    duration_ms: 0,
+                },
+            );
+            return;
+        }
+    };
+
+    let stdout = child.stdout.take().expect("stdout was piped");
+    let reader = tokio::io::BufReader::new(stdout);
+
+    tokio::select! {
+        _ = process_stream(reader, &app, &session_id) => {
+            let _ = child.wait().await;
+        }
+        _ = cancel_rx => {
+            let _ = child.kill().await;
+            let _ = app.emit(
+                "session:result",
+                SessionResultPayload {
+                    session_id: session_id.clone(),
+                    success: false,
+                    error: Some("Session cancelled".to_string()),
+                    cost_usd: None,
+                    total_tokens: None,
+                    duration_ms: 0,
+                },
+            );
+        }
+    }
+}
+
 /// Read stdout line by line, parse stream-json events, and emit IPC events.
+/// Also captures the CLI session_id from the system event.
 async fn process_stream(
     reader: tokio::io::BufReader<tokio::process::ChildStdout>,
     app: &tauri::AppHandle,
@@ -170,6 +266,25 @@ async fn process_stream(
 
         match event_type {
             "system" => {
+                // Capture CLI session ID from the system event
+                let cli_sid = event
+                    .get("session_id")
+                    .and_then(|s| s.as_str())
+                    .map(|s| s.to_string());
+
+                // Emit the CLI session ID so the frontend can store it
+                if let Some(ref sid) = cli_sid {
+                    let _ = app.emit(
+                        "session:stream",
+                        SessionStreamPayload {
+                            session_id: session_id.to_string(),
+                            kind: "cli_session_id".to_string(),
+                            text: Some(sid.clone()),
+                            tool_name: None,
+                        },
+                    );
+                }
+
                 let _ = app.emit(
                     "session:stream",
                     SessionStreamPayload {

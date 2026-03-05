@@ -6,6 +6,7 @@ pub struct SessionInitPayload {
     pub session_id: String,
     pub prompt: String,
     pub working_directory: String,
+    pub cli_session_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

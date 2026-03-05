@@ -48,6 +48,7 @@ pub async fn session_create(
         prompt: prompt.clone(),
         working_directory: project_root.clone(),
         started_at: now,
+        cli_session_id: None,
     };
 
     state.manager.lock().await.register(info, cancel_tx);
@@ -70,6 +71,49 @@ pub async fn session_cancel(
     session_id: String,
 ) -> Result<bool, String> {
     Ok(state.manager.lock().await.cancel(&session_id))
+}
+
+/// Send a follow-up message to a completed session (resumes via CLI --resume).
+#[tauri::command]
+pub async fn session_input(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    session_id: String,
+    message: String,
+) -> Result<(), String> {
+    let manager_lock = state.manager.lock().await;
+    let session_info = manager_lock
+        .get_session(&session_id)
+        .ok_or("Session not found")?;
+
+    let cli_session_id = session_info
+        .cli_session_id
+        .clone()
+        .ok_or("Session has no CLI session ID — cannot resume")?;
+
+    let working_directory = session_info.working_directory.clone();
+    drop(manager_lock);
+
+    let (cancel_tx, cancel_rx) = oneshot::channel::<()>();
+    state.manager.lock().await.cancel_senders_insert(&session_id, cancel_tx);
+
+    let manager = state.manager.clone();
+    let id = session_id.clone();
+
+    tokio::spawn(async move {
+        session::run_session_resume(
+            app,
+            id.clone(),
+            cli_session_id,
+            message,
+            working_directory,
+            cancel_rx,
+        )
+        .await;
+        manager.lock().await.session_finished(&id);
+    });
+
+    Ok(())
 }
 
 /// Set the project root directory and persist it to config.
@@ -184,6 +228,46 @@ pub async fn preferences_save(
             .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Save session history to .diorama/sessions.json in the project root.
+#[tauri::command]
+pub async fn sessions_save(
+    state: tauri::State<'_, AppState>,
+    sessions_json: String,
+) -> Result<(), String> {
+    let root = state
+        .project_root
+        .lock()
+        .await
+        .clone()
+        .ok_or("No project root set")?;
+
+    let dir = std::path::Path::new(&root).join(".diorama");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("sessions.json"), sessions_json).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Load session history from .diorama/sessions.json in the project root.
+#[tauri::command]
+pub async fn sessions_load(
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let root = state
+        .project_root
+        .lock()
+        .await
+        .clone()
+        .ok_or("No project root set")?;
+
+    let path = std::path::Path::new(&root).join(".diorama").join("sessions.json");
+    if path.exists() {
+        let content = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        Ok(Some(content))
+    } else {
+        Ok(None)
+    }
 }
 
 /// Load user preferences from the app config directory.

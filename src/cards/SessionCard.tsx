@@ -7,6 +7,7 @@ import rehypeHighlight from 'rehype-highlight';
 import { invoke } from '@tauri-apps/api/core';
 import { useSessionsStore } from '../store/sessions';
 import { usePreferencesStore } from '../store/preferences';
+import type { ConversationTurn, ToolInvocation } from '../types';
 
 type SessionCardData = {
   sessionId: string;
@@ -76,6 +77,8 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
   const session = useSessionsStore((s) => s.sessions[sessionId]);
   const renderMarkdown = usePreferencesStore((s) => s.preferences.output.renderMarkdown);
   const [expanded, setExpanded] = useState(false);
+  const [followUp, setFollowUp] = useState('');
+  const [sending, setSending] = useState(false);
 
   const handleCancel = useCallback(async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -90,9 +93,35 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
     setExpanded((prev) => !prev);
   }, []);
 
+  const handleFollowUp = useCallback(async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!followUp.trim() || sending) return;
+
+    const message = followUp.trim();
+    setFollowUp('');
+    setSending(true);
+
+    // Add the user turn immediately
+    useSessionsStore.getState().addTurn(sessionId, {
+      role: 'user',
+      content: message,
+      timestamp: Date.now(),
+      toolInvocations: [],
+    });
+
+    try {
+      await invoke('session_input', { sessionId, message });
+    } catch (err) {
+      console.error('Failed to send follow-up:', err);
+    } finally {
+      setSending(false);
+    }
+  }, [sessionId, followUp, sending]);
+
   if (!session) return null;
 
   const isRunning = session.status === 'starting' || session.status === 'thinking' || session.status === 'tool_use';
+  const canFollowUp = (session.status === 'done' || session.status === 'error') && session.cliSessionId;
   const variantKey = session.status in statusVariants ? session.status : 'starting';
 
   return (
@@ -111,6 +140,9 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
             ? session.prompt.slice(0, 50) + '...'
             : session.prompt}
         </span>
+        {session.gitBranch && (
+          <span className="card__branch">{session.gitBranch}</span>
+        )}
         {isRunning && (
           <button
             className="card__cancel nodrag"
@@ -137,16 +169,32 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
         <div className="card__error">{session.error}</div>
       )}
 
-      {expanded && session.outputText && (
+      {expanded && (
         <div className="card__detail nodrag nowheel">
-          {renderMarkdown ? (
-            <div className="card__output card__output--markdown">
-              <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
-                {session.outputText}
-              </ReactMarkdown>
-            </div>
-          ) : (
-            <pre className="card__output">{session.outputText}</pre>
+          <div className="card__conversation">
+            {session.turns.map((turn, i) => (
+              <TurnView key={i} turn={turn} renderMarkdown={renderMarkdown} />
+            ))}
+          </div>
+
+          {canFollowUp && (
+            <form className="card__follow-up nodrag" onSubmit={handleFollowUp}>
+              <input
+                className="card__follow-up-input"
+                type="text"
+                placeholder="Follow up..."
+                value={followUp}
+                onChange={(e) => setFollowUp(e.target.value)}
+                disabled={sending}
+              />
+              <button
+                className="card__follow-up-send"
+                type="submit"
+                disabled={!followUp.trim() || sending}
+              >
+                Send
+              </button>
+            </form>
           )}
         </div>
       )}
@@ -155,6 +203,62 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
     </motion.div>
   );
 });
+
+function TurnView({ turn, renderMarkdown }: { turn: ConversationTurn; renderMarkdown: boolean }) {
+  if (turn.role === 'user') {
+    return (
+      <div className="card__turn card__turn--user">
+        <span className="card__turn-content">{turn.content}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="card__turn card__turn--assistant">
+      {turn.toolInvocations.length > 0 && (
+        <div className="card__tools">
+          {turn.toolInvocations.map((inv, i) => (
+            <ToolView key={i} invocation={inv} />
+          ))}
+        </div>
+      )}
+      {turn.content && (
+        renderMarkdown ? (
+          <div className="card__output card__output--markdown">
+            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
+              {turn.content}
+            </ReactMarkdown>
+          </div>
+        ) : (
+          <pre className="card__output">{turn.content}</pre>
+        )
+      )}
+    </div>
+  );
+}
+
+function ToolView({ invocation }: { invocation: ToolInvocation }) {
+  const [expanded, setExpanded] = useState(false);
+  const successIcon = invocation.success === true ? '✓' : invocation.success === false ? '✗' : '…';
+  const successClass = invocation.success === true ? 'card__tool-status--ok' :
+    invocation.success === false ? 'card__tool-status--fail' : '';
+
+  return (
+    <div className="card__tool-invocation">
+      <div
+        className="card__tool-header nodrag"
+        onClick={() => setExpanded((p) => !p)}
+      >
+        <span className={`card__tool-status ${successClass}`}>{successIcon}</span>
+        <span className="card__tool-name">{invocation.toolName}</span>
+        <span className="card__tool-expand">{expanded ? '▾' : '▸'}</span>
+      </div>
+      {expanded && invocation.inputPreview && (
+        <pre className="card__tool-preview">{invocation.inputPreview}</pre>
+      )}
+    </div>
+  );
+}
 
 /** Live elapsed time that ticks every second while the session is running. */
 function ElapsedTime({ session }: { session: { status: string; startedAt: number; finishedAt: number | null; durationMs: number | null } }) {

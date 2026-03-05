@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useSessionsStore } from '../store/sessions';
 import { useCanvasStore } from '../store/canvas';
+import { useGitStore } from '../store/git';
 import type { Node, Edge } from '@xyflow/react';
 import type {
   SessionInitEvent,
@@ -24,49 +25,83 @@ export function useSessionEvents() {
   useEffect(() => {
     const unlisteners: Array<() => void> = [];
 
-    // session:init — new session created
+    // session:init — new session created or follow-up started
     listen<SessionInitEvent>('session:init', (e) => {
-      const { sessionId, prompt, workingDirectory } = e.payload;
+      const { sessionId, prompt, workingDirectory, cliSessionId } = e.payload;
+      const store = useSessionsStore.getState();
+      const existing = store.sessions[sessionId];
 
-      const session: Session = {
-        id: sessionId,
-        prompt,
-        status: 'starting',
-        workingDirectory,
-        startedAt: Date.now(),
-        finishedAt: null,
-        parentSessionId: null,
-        currentTool: null,
-        outputText: '',
-        error: null,
-        costUsd: null,
-        totalTokens: null,
-        durationMs: null,
-        filesTouched: [],
-      };
+      if (existing) {
+        // Follow-up on existing session — don't create a new node
+        store.updateSession(sessionId, {
+          status: 'starting',
+          finishedAt: null,
+          error: null,
+          currentTool: null,
+        });
+        if (cliSessionId) {
+          store.updateSession(sessionId, { cliSessionId });
+        }
+        // Add a new assistant turn for the follow-up response
+        store.addTurn(sessionId, {
+          role: 'assistant',
+          content: '',
+          timestamp: Date.now(),
+          toolInvocations: [],
+        });
+      } else {
+        // New session
+        const gitState = useGitStore.getState().gitState;
 
-      useSessionsStore.getState().addSession(session);
+        const session: Session = {
+          id: sessionId,
+          prompt,
+          status: 'starting',
+          workingDirectory,
+          startedAt: Date.now(),
+          finishedAt: null,
+          parentSessionId: null,
+          cliSessionId: cliSessionId ?? null,
+          currentTool: null,
+          outputText: '',
+          turns: [
+            { role: 'user', content: prompt, timestamp: Date.now(), toolInvocations: [] },
+            { role: 'assistant', content: '', timestamp: Date.now(), toolInvocations: [] },
+          ],
+          error: null,
+          costUsd: null,
+          totalTokens: null,
+          durationMs: null,
+          filesTouched: [],
+          gitBranch: gitState?.branch ?? null,
+        };
 
-      // Add a node to the canvas
-      const existingNodes = useCanvasStore.getState().nodes;
-      const offset = existingNodes.length;
-      const node: Node = {
-        id: sessionId,
-        type: 'session',
-        position: {
-          x: 100 + (offset % 3) * 320,
-          y: 100 + Math.floor(offset / 3) * 200,
-        },
-        data: { sessionId },
-      };
-      useCanvasStore.getState().addNode(node);
+        store.addSession(session);
+
+        // Add a node to the canvas
+        const existingNodes = useCanvasStore.getState().nodes;
+        const offset = existingNodes.length;
+        const node: Node = {
+          id: sessionId,
+          type: 'session',
+          position: {
+            x: 100 + (offset % 3) * 320,
+            y: 100 + Math.floor(offset / 3) * 200,
+          },
+          data: { sessionId },
+        };
+        useCanvasStore.getState().addNode(node);
+      }
     }).then((fn) => unlisteners.push(fn));
 
     // session:stream — streaming text/status updates
     listen<SessionStreamEvent>('session:stream', (e) => {
       const { sessionId, kind, text } = e.payload;
 
-      if (kind === 'system_init') {
+      if (kind === 'cli_session_id' && text) {
+        // Capture the CLI session ID for --resume support
+        useSessionsStore.getState().updateSession(sessionId, { cliSessionId: text });
+      } else if (kind === 'system_init') {
         useSessionsStore.getState().updateStatus(sessionId, 'thinking');
       } else if (kind === 'text' && text) {
         useSessionsStore.getState().updateSession(sessionId, { status: 'thinking' });
@@ -82,6 +117,13 @@ export function useSessionEvents() {
       store.updateSession(sessionId, {
         status: 'tool_use',
         currentTool: toolName,
+      });
+
+      // Add tool invocation to the current turn
+      store.addToolInvocation(sessionId, {
+        toolName,
+        inputPreview,
+        success: null,
       });
 
       // Track file paths from file-related tools
@@ -101,11 +143,13 @@ export function useSessionEvents() {
 
     // session:tool-end
     listen<SessionToolEndEvent>('session:tool-end', (e) => {
-      const { sessionId } = e.payload;
-      useSessionsStore.getState().updateSession(sessionId, {
+      const { sessionId, success } = e.payload;
+      const store = useSessionsStore.getState();
+      store.updateSession(sessionId, {
         status: 'thinking',
         currentTool: null,
       });
+      store.updateLastToolSuccess(sessionId, success);
     }).then((fn) => unlisteners.push(fn));
 
     // session:result — session finished
@@ -126,13 +170,11 @@ export function useSessionEvents() {
     listen<SessionSubagentStartEvent>('session:subagent-start', (e) => {
       const { parentSessionId, childSessionId } = e.payload;
 
-      // Update child session's parentSessionId if it already exists
       const store = useSessionsStore.getState();
       if (store.sessions[childSessionId]) {
         store.updateSession(childSessionId, { parentSessionId });
       }
 
-      // Add parent→child edge
       const edgeId = `subagent-edge-${parentSessionId}-${childSessionId}`;
       const currentEdges = useCanvasStore.getState().edges;
       if (!currentEdges.some((e) => e.id === edgeId)) {
@@ -187,7 +229,6 @@ function updateFileEdges() {
     }
   }
 
-  // Merge with existing non-file edges
   const currentEdges = useCanvasStore.getState().edges;
   const nonFileEdges = currentEdges.filter((e) => !e.id.startsWith('file-edge-'));
   useCanvasStore.getState().setEdges([...nonFileEdges, ...edges]);

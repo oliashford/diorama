@@ -9,6 +9,7 @@ import { useSessionEvents } from './hooks/useSessionEvents';
 import { useGitEvents } from './hooks/useGitEvents';
 import { useCanvasPersistence } from './hooks/useCanvasPersistence';
 import { usePreferencesPersistence } from './hooks/usePreferencesPersistence';
+import { useSessionPersistence } from './hooks/useSessionPersistence';
 import { useWorkspaceStore } from './store/workspace';
 import './styles.css';
 
@@ -35,6 +36,7 @@ function App() {
   useGitEvents();
   useCanvasPersistence();
   usePreferencesPersistence();
+  useSessionPersistence();
 
   if (loading) {
     return null;

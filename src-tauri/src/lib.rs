@@ -16,6 +16,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::session_create,
             commands::session_cancel,
+            commands::session_input,
             commands::workspace_set_root,
             commands::workspace_get_root,
             commands::workspace_load_saved,
@@ -24,6 +25,8 @@ pub fn run() {
             commands::canvas_load_layout,
             commands::preferences_save,
             commands::preferences_load,
+            commands::sessions_save,
+            commands::sessions_load,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
