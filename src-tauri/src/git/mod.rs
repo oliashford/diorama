@@ -27,6 +27,17 @@ pub struct GitFile {
     pub status: FileStatus,
 }
 
+/// A git branch with tracking info.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitBranch {
+    pub name: String,
+    pub is_current: bool,
+    pub tracking_remote: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
+}
+
 /// Current git state for the project.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +46,7 @@ pub struct GitState {
     pub ahead: u32,
     pub behind: u32,
     pub files: Vec<GitFile>,
+    pub branches: Vec<GitBranch>,
     pub modified_count: u32,
     pub staged_count: u32,
     pub untracked_count: u32,
@@ -128,6 +140,7 @@ pub fn parse_git_status(output: &str) -> GitState {
         ahead,
         behind,
         files,
+        branches: vec![],
         modified_count,
         staged_count,
         untracked_count,
@@ -147,7 +160,84 @@ pub fn get_git_status(dir: &Path) -> Option<GitState> {
     }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    Some(parse_git_status(&stdout))
+    let mut state = parse_git_status(&stdout);
+    state.branches = get_git_branches(dir).unwrap_or_default();
+    Some(state)
+}
+
+/// Run `git branch -vv --no-color` and parse the output.
+pub fn get_git_branches(dir: &Path) -> Option<Vec<GitBranch>> {
+    let output = Command::new("git")
+        .args(["branch", "-vv", "--no-color"])
+        .current_dir(dir)
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    Some(parse_git_branches(&stdout))
+}
+
+/// Parse the output of `git branch -vv --no-color`.
+fn parse_git_branches(output: &str) -> Vec<GitBranch> {
+    let mut branches = Vec::new();
+
+    for line in output.lines() {
+        if line.len() < 2 {
+            continue;
+        }
+
+        let is_current = line.starts_with('*');
+        let rest = line[2..].trim();
+
+        // Split: name  hash [tracking] message
+        let mut parts = rest.splitn(2, char::is_whitespace);
+        let name = match parts.next() {
+            Some(n) if !n.is_empty() => n.to_string(),
+            _ => continue,
+        };
+
+        let remainder = parts.next().unwrap_or("").trim();
+
+        // Look for tracking info in brackets: [origin/main], [origin/main: ahead 1], [origin/main: ahead 1, behind 2]
+        let mut tracking_remote: Option<String> = None;
+        let mut ahead: u32 = 0;
+        let mut behind: u32 = 0;
+
+        if let Some(bracket_start) = remainder.find('[') {
+            if let Some(bracket_end) = remainder.find(']') {
+                let bracket_content = &remainder[bracket_start + 1..bracket_end];
+                // Split on ": " to separate remote from ahead/behind
+                if let Some(colon_pos) = bracket_content.find(": ") {
+                    tracking_remote = Some(bracket_content[..colon_pos].to_string());
+                    let info = &bracket_content[colon_pos + 2..];
+                    for part in info.split(", ") {
+                        let part = part.trim();
+                        if let Some(n) = part.strip_prefix("ahead ") {
+                            ahead = n.parse().unwrap_or(0);
+                        } else if let Some(n) = part.strip_prefix("behind ") {
+                            behind = n.parse().unwrap_or(0);
+                        }
+                    }
+                } else if !bracket_content.starts_with("gone") {
+                    tracking_remote = Some(bracket_content.to_string());
+                }
+            }
+        }
+
+        branches.push(GitBranch {
+            name,
+            is_current,
+            tracking_remote,
+            ahead,
+            behind,
+        });
+    }
+
+    branches
 }
 
 /// Start a background task that polls git status every 5 seconds and emits events.

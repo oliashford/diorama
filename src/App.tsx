@@ -5,6 +5,7 @@ import { Canvas } from './canvas';
 import { ProjectSetup } from './components/ProjectSetup';
 import { PromptInput } from './components/PromptInput';
 import { ProjectSwitcher } from './components/ProjectSwitcher';
+import { FilterBar } from './components/FilterBar';
 import { SettingsPanel } from './panels/SettingsPanel';
 import { useSessionEvents } from './hooks/useSessionEvents';
 import { useGitEvents } from './hooks/useGitEvents';
@@ -62,6 +63,7 @@ function App() {
       <ReactFlowProvider>
         <Canvas />
         <ProjectSwitcher />
+        <FilterBar />
         <PromptInput />
         <button
           className="settings-trigger"

@@ -1,5 +1,5 @@
 export type { Session, SessionStatus, ConversationTurn, ToolInvocation } from './session';
-export type { GitState, GitFile, FileStatus } from './git';
+export type { GitState, GitFile, GitBranch, FileStatus } from './git';
 export type { CardNodeType, CanvasLayout } from './canvas';
 export type {
   SessionCreateCommand,

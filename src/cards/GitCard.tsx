@@ -63,18 +63,47 @@ export const GitCard = memo(function GitCard(_props: NodeProps) {
         </div>
       )}
 
-      {expanded && gitState.files.length > 0 && (
+      {expanded && (
         <div className="card__detail nodrag nowheel">
-          <ul className="git-card__file-list">
-            {gitState.files.map((file) => (
-              <li key={file.path} className="git-card__file">
-                <span className={`git-card__file-status git-card__file-status--${file.status}`}>
-                  {statusChar(file.status)}
-                </span>
-                <span className="git-card__file-path">{file.path}</span>
-              </li>
-            ))}
-          </ul>
+          {gitState.files.length > 0 && (
+            <>
+              <div className="git-card__section-label">Files</div>
+              <ul className="git-card__file-list">
+                {gitState.files.map((file) => (
+                  <li key={file.path} className="git-card__file">
+                    <span className={`git-card__file-status git-card__file-status--${file.status}`}>
+                      {statusChar(file.status)}
+                    </span>
+                    <span className="git-card__file-path">{file.path}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {gitState.branches.length > 0 && (
+            <div className="git-card__branches">
+              <div className="git-card__section-label">Branches</div>
+              <ul className="git-card__branch-list">
+                {gitState.branches.map((branch) => (
+                  <li
+                    key={branch.name}
+                    className={`git-card__branch-item ${branch.isCurrent ? 'git-card__branch-item--current' : ''}`}
+                  >
+                    <span className="git-card__branch-name">{branch.name}</span>
+                    {branch.trackingRemote && (
+                      <span className="git-card__branch-tracking">{branch.trackingRemote}</span>
+                    )}
+                    {(branch.ahead > 0 || branch.behind > 0) && (
+                      <span className="git-card__branch-sync">
+                        {branch.ahead > 0 && `↑${branch.ahead}`}
+                        {branch.behind > 0 && `↓${branch.behind}`}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       )}
     </div>

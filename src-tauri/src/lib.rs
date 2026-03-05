@@ -21,6 +21,7 @@ pub fn run() {
             commands::workspace_get_root,
             commands::workspace_load_saved,
             commands::git_status,
+            commands::git_branch_list,
             commands::canvas_save_layout,
             commands::canvas_load_layout,
             commands::preferences_save,

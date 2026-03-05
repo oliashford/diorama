@@ -7,6 +7,7 @@ import rehypeHighlight from 'rehype-highlight';
 import { invoke } from '@tauri-apps/api/core';
 import { useSessionsStore } from '../store/sessions';
 import { usePreferencesStore } from '../store/preferences';
+import { useFilterStore } from '../store/filter';
 import type { ConversationTurn, ToolInvocation } from '../types';
 
 type SessionCardData = {
@@ -76,6 +77,7 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
   const { sessionId } = data as SessionCardData;
   const session = useSessionsStore((s) => s.sessions[sessionId]);
   const renderMarkdown = usePreferencesStore((s) => s.preferences.output.renderMarkdown);
+  const isDimmed = useFilterStore((s) => s.dimmedSessionIds.has(sessionId));
   const [expanded, setExpanded] = useState(false);
   const [followUp, setFollowUp] = useState('');
   const [sending, setSending] = useState(false);
@@ -126,7 +128,7 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
 
   return (
     <motion.div
-      className={`card card--session ${expanded ? 'card--expanded' : ''}`}
+      className={`card card--session ${expanded ? 'card--expanded' : ''} ${isDimmed ? 'card--dimmed' : ''}`}
       variants={statusVariants}
       animate={variantKey}
       initial={false}
@@ -163,6 +165,11 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
         {session.costUsd != null && (
           <span className="card__cost">${session.costUsd.toFixed(4)}</span>
         )}
+        {session.filesTouched.length > 0 && (
+          <span className="card__files-touched">
+            {session.filesTouched.length} file{session.filesTouched.length !== 1 ? 's' : ''}
+          </span>
+        )}
       </div>
 
       {session.error && (
@@ -176,6 +183,13 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
               <TurnView key={i} turn={turn} renderMarkdown={renderMarkdown} />
             ))}
           </div>
+
+          {session.filesTouched.length > 0 && (
+            <FilesTouchedList
+              filesTouched={session.filesTouched}
+              workingDirectory={session.workingDirectory}
+            />
+          )}
 
           {canFollowUp && (
             <form className="card__follow-up nodrag" onSubmit={handleFollowUp}>
@@ -255,6 +269,34 @@ function ToolView({ invocation }: { invocation: ToolInvocation }) {
       </div>
       {expanded && invocation.inputPreview && (
         <pre className="card__tool-preview">{invocation.inputPreview}</pre>
+      )}
+    </div>
+  );
+}
+
+function FilesTouchedList({ filesTouched, workingDirectory }: { filesTouched: string[]; workingDirectory: string }) {
+  const [expanded, setExpanded] = useState(false);
+  const prefix = workingDirectory.endsWith('/') ? workingDirectory : workingDirectory + '/';
+
+  return (
+    <div className="card__files-section">
+      <div
+        className="card__files-header nodrag"
+        onClick={() => setExpanded((p) => !p)}
+      >
+        <span className="card__files-label">
+          {filesTouched.length} file{filesTouched.length !== 1 ? 's' : ''} touched
+        </span>
+        <span className="card__tool-expand">{expanded ? '▾' : '▸'}</span>
+      </div>
+      {expanded && (
+        <div className="card__files-list">
+          {filesTouched.map((filePath) => (
+            <span key={filePath} className="card__file-path">
+              {filePath.startsWith(prefix) ? filePath.slice(prefix.length) : filePath}
+            </span>
+          ))}
+        </div>
       )}
     </div>
   );

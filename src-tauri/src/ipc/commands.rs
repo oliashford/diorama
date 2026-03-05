@@ -339,6 +339,13 @@ pub fn git_status(directory: String) -> Result<crate::git::GitState, String> {
         .ok_or_else(|| "Failed to get git status".to_string())
 }
 
+/// Get the list of git branches for a directory.
+#[tauri::command]
+pub fn git_branch_list(directory: String) -> Result<Vec<crate::git::GitBranch>, String> {
+    crate::git::get_git_branches(std::path::Path::new(&directory))
+        .ok_or_else(|| "Failed to get git branches".to_string())
+}
+
 /// Save canvas layout to .diorama/layout.json in the project root.
 #[tauri::command]
 pub async fn canvas_save_layout(
