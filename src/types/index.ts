@@ -27,3 +27,4 @@ export type {
   MonoFontFamily,
 } from './preferences';
 export type { RecentProject, WorkspaceConfig } from './workspace';
+export type { SessionTemplate } from './template';

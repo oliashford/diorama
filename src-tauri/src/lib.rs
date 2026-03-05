@@ -12,6 +12,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_fs::init())
         .manage(AppState::new())
         .invoke_handler(tauri::generate_handler![
             commands::session_create,
@@ -28,6 +29,8 @@ pub fn run() {
             commands::preferences_load,
             commands::sessions_save,
             commands::sessions_load,
+            commands::templates_save,
+            commands::templates_load,
             commands::workspace_list_recent,
             commands::workspace_remove_recent,
             commands::session_has_active,

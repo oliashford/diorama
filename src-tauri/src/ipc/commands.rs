@@ -440,6 +440,46 @@ pub async fn sessions_load(
     }
 }
 
+/// Save templates to .diorama/templates.json in the project root.
+#[tauri::command]
+pub async fn templates_save(
+    state: tauri::State<'_, AppState>,
+    templates_json: String,
+) -> Result<(), String> {
+    let root = state
+        .project_root
+        .lock()
+        .await
+        .clone()
+        .ok_or("No project root set")?;
+
+    let dir = std::path::Path::new(&root).join(".diorama");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("templates.json"), templates_json).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Load templates from .diorama/templates.json in the project root.
+#[tauri::command]
+pub async fn templates_load(
+    state: tauri::State<'_, AppState>,
+) -> Result<Option<String>, String> {
+    let root = state
+        .project_root
+        .lock()
+        .await
+        .clone()
+        .ok_or("No project root set")?;
+
+    let path = std::path::Path::new(&root).join(".diorama").join("templates.json");
+    if path.exists() {
+        let content = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        Ok(Some(content))
+    } else {
+        Ok(None)
+    }
+}
+
 /// Load user preferences from the app config directory.
 #[tauri::command]
 pub async fn preferences_load(
