@@ -22,6 +22,8 @@ pub fn run() {
             commands::git_status,
             commands::canvas_save_layout,
             commands::canvas_load_layout,
+            commands::preferences_save,
+            commands::preferences_load,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

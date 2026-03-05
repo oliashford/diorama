@@ -1,8 +1,12 @@
 import { memo, useState, useCallback, useEffect } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { motion, type Variants } from 'motion/react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import rehypeHighlight from 'rehype-highlight';
 import { invoke } from '@tauri-apps/api/core';
 import { useSessionsStore } from '../store/sessions';
+import { usePreferencesStore } from '../store/preferences';
 
 type SessionCardData = {
   sessionId: string;
@@ -70,6 +74,7 @@ const statusVariants: Variants = {
 export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
   const { sessionId } = data as SessionCardData;
   const session = useSessionsStore((s) => s.sessions[sessionId]);
+  const renderMarkdown = usePreferencesStore((s) => s.preferences.output.renderMarkdown);
   const [expanded, setExpanded] = useState(false);
 
   const handleCancel = useCallback(async (e: React.MouseEvent) => {
@@ -134,7 +139,15 @@ export const SessionCard = memo(function SessionCard({ data }: NodeProps) {
 
       {expanded && session.outputText && (
         <div className="card__detail nodrag nowheel">
-          <pre className="card__output">{session.outputText}</pre>
+          {renderMarkdown ? (
+            <div className="card__output card__output--markdown">
+              <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}>
+                {session.outputText}
+              </ReactMarkdown>
+            </div>
+          ) : (
+            <pre className="card__output">{session.outputText}</pre>
+          )}
         </div>
       )}
 

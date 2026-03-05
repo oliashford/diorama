@@ -19,3 +19,10 @@ export type {
   FileChangedEvent,
 } from './ipc';
 export { IPC_EVENTS } from './ipc';
+export type {
+  Preferences,
+  AppearancePreferences,
+  OutputPreferences,
+  SansFontFamily,
+  MonoFontFamily,
+} from './preferences';

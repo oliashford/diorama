@@ -171,3 +171,32 @@ pub async fn canvas_load_layout(
         Ok(None)
     }
 }
+
+/// Save user preferences to the app config directory.
+#[tauri::command]
+pub async fn preferences_save(
+    app: tauri::AppHandle,
+    preferences_json: String,
+) -> Result<(), String> {
+    if let Some(config_dir) = app.path().app_config_dir().ok() {
+        std::fs::create_dir_all(&config_dir).map_err(|e| e.to_string())?;
+        std::fs::write(config_dir.join("preferences.json"), preferences_json)
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Load user preferences from the app config directory.
+#[tauri::command]
+pub async fn preferences_load(
+    app: tauri::AppHandle,
+) -> Result<Option<String>, String> {
+    if let Some(config_dir) = app.path().app_config_dir().ok() {
+        let path = config_dir.join("preferences.json");
+        if path.exists() {
+            let content = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+            return Ok(Some(content));
+        }
+    }
+    Ok(None)
+}

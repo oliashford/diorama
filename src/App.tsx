@@ -4,9 +4,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { Canvas } from './canvas';
 import { ProjectSetup } from './components/ProjectSetup';
 import { PromptInput } from './components/PromptInput';
+import { SettingsPanel } from './panels/SettingsPanel';
 import { useSessionEvents } from './hooks/useSessionEvents';
 import { useGitEvents } from './hooks/useGitEvents';
 import { useCanvasPersistence } from './hooks/useCanvasPersistence';
+import { usePreferencesPersistence } from './hooks/usePreferencesPersistence';
 import { useWorkspaceStore } from './store/workspace';
 import './styles.css';
 
@@ -14,6 +16,7 @@ function App() {
   const projectRoot = useWorkspaceStore((s) => s.projectRoot);
   const setProjectRoot = useWorkspaceStore((s) => s.setProjectRoot);
   const [loading, setLoading] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Restore saved project root on startup
   useEffect(() => {
@@ -23,9 +26,7 @@ function App() {
           setProjectRoot(saved);
         }
       })
-      .catch(() => {
-        // No saved workspace, show project setup
-      })
+      .catch(() => {})
       .finally(() => setLoading(false));
   }, [setProjectRoot]);
 
@@ -33,6 +34,7 @@ function App() {
   useSessionEvents();
   useGitEvents();
   useCanvasPersistence();
+  usePreferencesPersistence();
 
   if (loading) {
     return null;
@@ -47,6 +49,16 @@ function App() {
       <ReactFlowProvider>
         <Canvas />
         <PromptInput />
+        <button
+          className="settings-trigger"
+          onClick={() => setSettingsOpen(true)}
+          title="Settings"
+        >
+          &#9881;
+        </button>
+        {settingsOpen && (
+          <SettingsPanel onClose={() => setSettingsOpen(false)} />
+        )}
       </ReactFlowProvider>
     </div>
   );
