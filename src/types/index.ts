@@ -26,3 +26,4 @@ export type {
   SansFontFamily,
   MonoFontFamily,
 } from './preferences';
+export type { RecentProject, WorkspaceConfig } from './workspace';

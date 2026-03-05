@@ -27,6 +27,9 @@ pub fn run() {
             commands::preferences_load,
             commands::sessions_save,
             commands::sessions_load,
+            commands::workspace_list_recent,
+            commands::workspace_remove_recent,
+            commands::session_has_active,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

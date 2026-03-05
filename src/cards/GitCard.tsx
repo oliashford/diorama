@@ -17,6 +17,7 @@ export const GitCard = memo(function GitCard(_props: NodeProps) {
           <span className="card__prompt">Git</span>
         </div>
         <div className="card__body">
+          <span className="card__spinner" />
           <span className="card__status-label">Loading...</span>
         </div>
       </div>

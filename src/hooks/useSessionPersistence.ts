@@ -14,9 +14,10 @@ export function useSessionPersistence() {
   const projectRoot = useWorkspaceStore((s) => s.projectRoot);
   const loaded = useRef(false);
 
-  // Load persisted sessions when project root is set
+  // Load persisted sessions when project root changes
   useEffect(() => {
-    if (!projectRoot || loaded.current) return;
+    loaded.current = false;
+    if (!projectRoot) return;
     loaded.current = true;
 
     invoke<string | null>('sessions_load')

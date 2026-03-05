@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useGitStore } from '../store/git';
 import { useCanvasStore } from '../store/canvas';
+import { useWorkspaceStore } from '../store/workspace';
 import type { GitState } from '../types';
 import type { Node } from '@xyflow/react';
 
@@ -12,31 +13,36 @@ const GIT_CARD_ID = 'git-status';
  * Creates a git card on canvas on first event.
  */
 export function useGitEvents() {
+  const projectRoot = useWorkspaceStore((s) => s.projectRoot);
+
+  // Create git card immediately when project opens (shows loading placeholder)
   useEffect(() => {
-    let gitCardCreated = false;
+    if (!projectRoot) return;
+
+    useGitStore.getState().clearGitState();
+
+    const nodes = useCanvasStore.getState().nodes;
+    if (!nodes.some((n) => n.id === GIT_CARD_ID)) {
+      const node: Node = {
+        id: GIT_CARD_ID,
+        type: 'git',
+        position: { x: 20, y: 20 },
+        data: {},
+      };
+      useCanvasStore.getState().addNode(node);
+    }
+  }, [projectRoot]);
+
+  // Listen for git state updates
+  useEffect(() => {
+    if (!projectRoot) return;
 
     const unlistenPromise = listen<GitState>('git:state-changed', (e) => {
       useGitStore.getState().setGitState(e.payload);
-
-      // Create git card node on first event if it doesn't exist
-      if (!gitCardCreated) {
-        const nodes = useCanvasStore.getState().nodes;
-        const exists = nodes.some((n) => n.id === GIT_CARD_ID);
-        if (!exists) {
-          const node: Node = {
-            id: GIT_CARD_ID,
-            type: 'git',
-            position: { x: 20, y: 20 },
-            data: {},
-          };
-          useCanvasStore.getState().addNode(node);
-        }
-        gitCardCreated = true;
-      }
     });
 
     return () => {
       unlistenPromise.then((fn) => fn());
     };
-  }, []);
+  }, [projectRoot]);
 }

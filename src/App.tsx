@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { Canvas } from './canvas';
 import { ProjectSetup } from './components/ProjectSetup';
 import { PromptInput } from './components/PromptInput';
+import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { SettingsPanel } from './panels/SettingsPanel';
 import { useSessionEvents } from './hooks/useSessionEvents';
 import { useGitEvents } from './hooks/useGitEvents';
@@ -11,25 +12,35 @@ import { useCanvasPersistence } from './hooks/useCanvasPersistence';
 import { usePreferencesPersistence } from './hooks/usePreferencesPersistence';
 import { useSessionPersistence } from './hooks/useSessionPersistence';
 import { useWorkspaceStore } from './store/workspace';
+import type { WorkspaceConfig } from './types';
 import './styles.css';
 
 function App() {
   const projectRoot = useWorkspaceStore((s) => s.projectRoot);
   const setProjectRoot = useWorkspaceStore((s) => s.setProjectRoot);
+  const setRecentProjects = useWorkspaceStore((s) => s.setRecentProjects);
   const [loading, setLoading] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Restore saved project root on startup
+  // Restore saved workspace config on startup
   useEffect(() => {
-    invoke<string | null>('workspace_load_saved')
-      .then((saved) => {
-        if (saved) {
-          setProjectRoot(saved);
+    invoke<string>('workspace_load_saved')
+      .then((json) => {
+        try {
+          const config: WorkspaceConfig = JSON.parse(json);
+          if (config.currentProject) {
+            setProjectRoot(config.currentProject);
+          }
+          if (config.recentProjects) {
+            setRecentProjects(config.recentProjects);
+          }
+        } catch {
+          // Invalid JSON, ignore
         }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [setProjectRoot]);
+  }, [setProjectRoot, setRecentProjects]);
 
   // Wire up IPC event listeners
   useSessionEvents();
@@ -50,6 +61,7 @@ function App() {
     <div className="app">
       <ReactFlowProvider>
         <Canvas />
+        <ProjectSwitcher />
         <PromptInput />
         <button
           className="settings-trigger"

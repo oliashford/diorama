@@ -154,14 +154,23 @@ pub fn get_git_status(dir: &Path) -> Option<GitState> {
 pub fn start_git_poller(app: tauri::AppHandle, project_root: Arc<Mutex<Option<String>>>) {
     tauri::async_runtime::spawn(async move {
         let mut last_state: Option<String> = None;
+        let mut last_root: Option<String> = None;
 
         loop {
             tokio::time::sleep(Duration::from_secs(5)).await;
 
             let root = project_root.lock().await.clone();
             let Some(root) = root else {
+                last_root = None;
+                last_state = None;
                 continue;
             };
+
+            // Reset cached state when project root changes to force re-emit
+            if last_root.as_ref() != Some(&root) {
+                last_root = Some(root.clone());
+                last_state = None;
+            }
 
             let path = Path::new(&root);
             if let Some(state) = get_git_status(path) {

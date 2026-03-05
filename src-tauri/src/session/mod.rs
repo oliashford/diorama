@@ -86,6 +86,10 @@ impl SessionManager {
     pub fn cancel_senders_insert(&mut self, id: &str, sender: oneshot::Sender<()>) {
         self.cancel_senders.insert(id.to_string(), sender);
     }
+
+    pub fn has_active_sessions(&self) -> bool {
+        !self.cancel_senders.is_empty()
+    }
 }
 
 /// Spawn a Claude Code session as a child process and stream events over IPC.

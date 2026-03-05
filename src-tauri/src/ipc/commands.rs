@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use tokio::sync::{oneshot, Mutex};
 
@@ -116,24 +117,131 @@ pub async fn session_input(
     Ok(())
 }
 
-/// Set the project root directory and persist it to config.
+/// Workspace config stored in app config directory.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentProject {
+    pub path: String,
+    pub name: String,
+    pub last_opened: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceConfig {
+    pub current_project: Option<String>,
+    pub recent_projects: Vec<RecentProject>,
+}
+
+const MAX_RECENT_PROJECTS: usize = 10;
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+fn project_name_from_path(path: &str) -> String {
+    std::path::Path::new(path)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("Unknown")
+        .to_string()
+}
+
+fn read_workspace_config(config_dir: &std::path::Path) -> WorkspaceConfig {
+    let config_path = config_dir.join("workspace.json");
+    if !config_path.exists() {
+        return WorkspaceConfig {
+            current_project: None,
+            recent_projects: vec![],
+        };
+    }
+
+    let content = match std::fs::read_to_string(&config_path) {
+        Ok(c) => c,
+        Err(_) => {
+            return WorkspaceConfig {
+                current_project: None,
+                recent_projects: vec![],
+            }
+        }
+    };
+
+    // Try new format first
+    if let Ok(config) = serde_json::from_str::<WorkspaceConfig>(&content) {
+        return config;
+    }
+
+    // Migrate from old format: { "projectRoot": "..." }
+    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
+        if let Some(root) = json.get("projectRoot").and_then(|v| v.as_str()) {
+            let path = root.to_string();
+            return WorkspaceConfig {
+                current_project: Some(path.clone()),
+                recent_projects: vec![RecentProject {
+                    name: project_name_from_path(&path),
+                    path,
+                    last_opened: now_ms(),
+                }],
+            };
+        }
+    }
+
+    WorkspaceConfig {
+        current_project: None,
+        recent_projects: vec![],
+    }
+}
+
+fn write_workspace_config(
+    config_dir: &std::path::Path,
+    config: &WorkspaceConfig,
+) -> Result<(), String> {
+    std::fs::create_dir_all(config_dir).map_err(|e| e.to_string())?;
+    let json = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
+    std::fs::write(config_dir.join("workspace.json"), json).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Set the project root directory, update recents, and persist config.
 #[tauri::command]
 pub async fn workspace_set_root(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
     path: String,
-) -> Result<(), String> {
-    *state.project_root.lock().await = Some(path.clone());
-
-    // Persist to app config directory
-    if let Some(config_dir) = app.path().app_config_dir().ok() {
-        std::fs::create_dir_all(&config_dir).ok();
-        let config_path = config_dir.join("workspace.json");
-        let json = serde_json::json!({ "projectRoot": path });
-        std::fs::write(config_path, json.to_string()).ok();
+) -> Result<String, String> {
+    // Validate path exists
+    if !std::path::Path::new(&path).is_dir() {
+        return Err(format!("Directory does not exist: {}", path));
     }
 
-    Ok(())
+    *state.project_root.lock().await = Some(path.clone());
+
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?;
+
+    let mut config = read_workspace_config(&config_dir);
+    config.current_project = Some(path.clone());
+
+    // Upsert into recent_projects
+    config.recent_projects.retain(|p| p.path != path);
+    config.recent_projects.insert(
+        0,
+        RecentProject {
+            name: project_name_from_path(&path),
+            path: path.clone(),
+            last_opened: now_ms(),
+        },
+    );
+    config.recent_projects.truncate(MAX_RECENT_PROJECTS);
+
+    write_workspace_config(&config_dir, &config)?;
+
+    serde_json::to_string(&config).map_err(|e| e.to_string())
 }
 
 /// Get the current project root directory.
@@ -144,29 +252,84 @@ pub async fn workspace_get_root(
     Ok(state.project_root.lock().await.clone())
 }
 
-/// Load the persisted project root from app config and restore it into state.
+/// Load the persisted workspace config and restore the current project into state.
 #[tauri::command]
 pub async fn workspace_load_saved(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
-) -> Result<Option<String>, String> {
-    if let Some(config_dir) = app.path().app_config_dir().ok() {
-        let config_path = config_dir.join("workspace.json");
-        if config_path.exists() {
-            if let Ok(content) = std::fs::read_to_string(&config_path) {
-                if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-                    if let Some(root) = json.get("projectRoot").and_then(|v| v.as_str()) {
-                        // Verify the directory still exists
-                        if std::path::Path::new(root).is_dir() {
-                            *state.project_root.lock().await = Some(root.to_string());
-                            return Ok(Some(root.to_string()));
-                        }
-                    }
-                }
-            }
+) -> Result<String, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?;
+
+    let mut config = read_workspace_config(&config_dir);
+
+    // Validate current project still exists
+    if let Some(ref current) = config.current_project {
+        if !std::path::Path::new(current).is_dir() {
+            config.current_project = None;
         }
     }
-    Ok(None)
+
+    // Filter out dead paths from recents
+    config
+        .recent_projects
+        .retain(|p| std::path::Path::new(&p.path).is_dir());
+
+    // If we migrated from old format, write new format back
+    write_workspace_config(&config_dir, &config).ok();
+
+    // Set project root in state
+    if let Some(ref current) = config.current_project {
+        *state.project_root.lock().await = Some(current.clone());
+    }
+
+    serde_json::to_string(&config).map_err(|e| e.to_string())
+}
+
+/// List recent projects (validates paths still exist).
+#[tauri::command]
+pub async fn workspace_list_recent(
+    app: tauri::AppHandle,
+) -> Result<String, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?;
+
+    let config = read_workspace_config(&config_dir);
+    let valid: Vec<&RecentProject> = config
+        .recent_projects
+        .iter()
+        .filter(|p| std::path::Path::new(&p.path).is_dir())
+        .collect();
+
+    serde_json::to_string(&valid).map_err(|e| e.to_string())
+}
+
+/// Remove a project from the recent projects list.
+#[tauri::command]
+pub async fn workspace_remove_recent(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<(), String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| e.to_string())?;
+
+    let mut config = read_workspace_config(&config_dir);
+    config.recent_projects.retain(|p| p.path != path);
+    write_workspace_config(&config_dir, &config)
+}
+
+/// Check if there are any active (running) sessions.
+#[tauri::command]
+pub async fn session_has_active(
+    state: tauri::State<'_, AppState>,
+) -> Result<bool, String> {
+    Ok(state.manager.lock().await.has_active_sessions())
 }
 
 /// Get current git status for a directory.
